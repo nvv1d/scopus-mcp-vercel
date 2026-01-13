@@ -355,8 +355,8 @@ class handler(BaseHTTPRequestHandler):
         response = {
             "name": "Scopus MCP Server",
             "version": "1.0.0",
+            "description": "MCP server for Scopus academic database API",
             "protocol": "mcp",
-            "transport": "http",
             "tools": [tool["name"] for tool in TOOLS]
         }
         
@@ -367,32 +367,40 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(response).encode())
     
     def do_POST(self):
-        """Handle POST requests - MCP protocol"""
+        """Handle POST requests - MCP JSON-RPC."""
         content_length = int(self.headers.get('Content-Length', 0))
-        body_bytes = self.rfile.read(content_length)
+        body = self.rfile.read(content_length)
         
         try:
-            body = json.loads(body_bytes.decode('utf-8'))
-            response = handle_mcp_request(body)
-            
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.end_headers()
-            self.wfile.write(json.dumps(response).encode())
-        
-        except Exception as e:
-            error_response = {
-                "jsonrpc": "2.0",
-                "id": None,
-                "error": {
-                    "code": -32700,
-                    "message": f"Parse error: {str(e)}"
-                }
-            }
-            
+            request_data = json.loads(body.decode('utf-8'))
+        except json.JSONDecodeError as e:
             self.send_response(400)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Access-Control-Allow-Origin', '*')
             self.end_headers()
+            error_response = {"error": f"Invalid JSON: {e}"}
             self.wfile.write(json.dumps(error_response).encode())
+            return
+        
+        # Handle batch requests
+        if isinstance(request_data, list):
+            responses = []
+            for req in request_data:
+                resp = handle_mcp_request(req)
+                if resp is not None:
+                    responses.append(resp)
+            response_body = responses if responses else None
+        else:
+            response_body = handle_mcp_request(request_data)
+        
+        if response_body is None:
+            self.send_response(204)
+            self.send_header('Access-Control-Allow-Origin', '*')
+            self.end_headers()
+        else:
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Access-Control-Allow-Origin', '*')
+            self.send_header('Mcp-Session-Id', self.headers.get('Mcp-Session-Id', 'default'))
+            self.end_headers()
+            self.wfile.write(json.dumps(response_body, ensure_ascii=False).encode())
