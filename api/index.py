@@ -168,11 +168,15 @@ def search_scopus_core(query: str, count: int = 10, sort: str = "relevance") -> 
 def get_abstract_core(identifier: str, id_type: str = "scopus_id") -> str:
     """Get abstract for a document"""
     if id_type == "doi":
-        params = {"doi": identifier}
+        endpoint = f"abstract/doi/{identifier}"
+        params = {}
     else:
-        params = {"eid": identifier if identifier.startswith("2-s2.0-") else f"2-s2.0-{identifier}"}
+        # Scopus EID format: 2-s2.0-{id}
+        eid = identifier if identifier.startswith("2-s2.0-") else f"2-s2.0-{identifier}"
+        endpoint = f"abstract/eid/{eid}"
+        params = {}
     
-    result = make_scopus_request("abstract/scopus_id", params)
+    result = make_scopus_request(endpoint, params)
     
     # Parse abstract retrieval response
     core_data = result.get("abstracts-retrieval-response", {}).get("coredata", {})
@@ -207,9 +211,10 @@ def get_abstract_core(identifier: str, id_type: str = "scopus_id") -> str:
 
 def get_author_info_core(author_id: str) -> str:
     """Get author information"""
-    params = {"author_id": author_id}
+    endpoint = f"author/author_id/{author_id}"
+    params = {}
     
-    result = make_scopus_request("author/author_id", params)
+    result = make_scopus_request(endpoint, params)
     
     # Parse author profile
     profile = result.get("author-retrieval-response", [{}])[0]
