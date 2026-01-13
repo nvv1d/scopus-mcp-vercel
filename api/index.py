@@ -278,12 +278,32 @@ def handle_mcp_request(body: Dict[str, Any]) -> Dict[str, Any]:
     request_id = body.get("id")
     
     try:
-        if method == "tools/list":
+        if method == "initialize":
+            return {
+                "jsonrpc": "2.0",
+                "id": request_id,
+                "result": {
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": {
+                        "tools": {}
+                    },
+                    "serverInfo": {
+                        "name": "scopus-mcp",
+                        "version": "1.0.0"
+                    }
+                }
+            }
+        
+        elif method == "tools/list":
             return {
                 "jsonrpc": "2.0",
                 "id": request_id,
                 "result": {"tools": TOOLS}
             }
+        
+        elif method == "notifications/initialized":
+            # Notification - no response needed
+            return None
         
         elif method == "tools/call":
             params = body.get("params", {})
@@ -307,7 +327,14 @@ def handle_mcp_request(body: Dict[str, Any]) -> Dict[str, Any]:
                 )
             elif tool_name == "search_authors":
                 result_text = search_authors_core(
-                    author_name=arguments.get("author_name"),
+             eturn {
+                "jsonrpc": "2.0",
+                "id": request_id,
+                "error": {
+                    "code": -32601,
+                    "message": f"Method not found: {method}"
+                }
+            }e"),
                     count=arguments.get("count", 10)
                 )
             else:
