@@ -327,14 +327,7 @@ def handle_mcp_request(body: Dict[str, Any]) -> Dict[str, Any]:
                 )
             elif tool_name == "search_authors":
                 result_text = search_authors_core(
-             eturn {
-                "jsonrpc": "2.0",
-                "id": request_id,
-                "error": {
-                    "code": -32601,
-                    "message": f"Method not found: {method}"
-                }
-            }e"),
+                    author_name=arguments.get("author_name"),
                     count=arguments.get("count", 10)
                 )
             else:
@@ -354,7 +347,14 @@ def handle_mcp_request(body: Dict[str, Any]) -> Dict[str, Any]:
             }
         
         else:
-            raise ValueError(f"Unknown method: {method}")
+            return {
+                "jsonrpc": "2.0",
+                "id": request_id,
+                "error": {
+                    "code": -32601,
+                    "message": f"Method not found: {method}"
+                }
+            }
     
     except Exception as e:
         return {
