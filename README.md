@@ -43,14 +43,16 @@ This MCP server provides 4 tools for accessing Scopus data:
    vercel
    ```
 
-3. Set environment variable in Vercel dashboard:
+3. Set environment variables in Vercel dashboard:
    - `SCOPUS_API_KEY`: Your Scopus API key
+   - `OAUTH_CLIENT_ID`: Your Claude connector OAuth client ID
+   - `OAUTH_CLIENT_SECRET`: Your Claude connector OAuth client secret
 
 ### Environment Variables
 
 - **SCOPUS_API_KEY** (required): Your Scopus API key from Elsevier Developer Portal
-- **OAUTH_CLIENT_ID** (optional): OAuth client ID for Claude custom connectors. Defaults to `Navid`.
-- **OAUTH_CLIENT_SECRET** (optional): OAuth client secret for Claude custom connectors. Defaults to the provided secret, but production deployments should set this explicitly in Vercel.
+- **OAUTH_CLIENT_ID** (required for static Claude advanced-settings credentials): OAuth client ID for Claude custom connectors.
+- **OAUTH_CLIENT_SECRET** (required for static Claude advanced-settings credentials): OAuth client secret for Claude custom connectors. Store this only as a private deployment secret; do not commit real values to this repository.
 
 ## Usage
 
@@ -60,9 +62,7 @@ Configure in Claude Web:
 - Navigate to **Customize > Connectors**.
 - Click **+** and choose **Add custom connector**.
 - **Remote MCP server URL**: `https://your-deployment.vercel.app/mcp`
-- Open **Advanced settings** and enter:
-  - **OAuth Client ID**: `Navid`
-  - **OAuth Client Secret**: `d3b2f1a8c9e4f5a6b7c8d9e0f1a2b3c4`
+- Open **Advanced settings** and enter the OAuth client ID and client secret that you configured as private Vercel environment variables.
 - Click **Add**, then **Connect** and approve the Scopus MCP authorization page.
 
 The server exposes OAuth discovery at `/.well-known/oauth-authorization-server` and `/.well-known/oauth-protected-resource`, plus `/oauth/authorize`, `/oauth/token`, and `/oauth/register` for Claude's remote MCP OAuth flow. MCP requests to `/mcp` require a Bearer token issued by this OAuth flow.

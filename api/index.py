@@ -17,8 +17,8 @@ from typing import Dict, Any
 
 # Environment variable for Scopus API Key
 SCOPUS_API_KEY = os.environ.get("SCOPUS_API_KEY", "")
-OAUTH_CLIENT_ID = os.environ.get("OAUTH_CLIENT_ID", "Navid")
-OAUTH_CLIENT_SECRET = os.environ.get("OAUTH_CLIENT_SECRET", "d3b2f1a8c9e4f5a6b7c8d9e0f1a2b3c4")
+OAUTH_CLIENT_ID = os.environ.get("OAUTH_CLIENT_ID", "scopus-mcp")
+OAUTH_CLIENT_SECRET = os.environ.get("OAUTH_CLIENT_SECRET", "")
 OAUTH_SCOPE = "scopus.read"
 TOKEN_TTL_SECONDS = 60 * 60 * 24
 AUTH_CODES: Dict[str, Dict[str, Any]] = {}
@@ -589,7 +589,10 @@ class handler(BaseHTTPRequestHandler):
                 decoded = base64.b64decode(auth_header.split(" ", 1)[1]).decode()
                 client_id, client_secret = decoded.split(":", 1)
 
-            if client_secret and not verify_client_secret(client_id, client_secret):
+            if client_id == OAUTH_CLIENT_ID and not verify_client_secret(client_id, client_secret):
+                send_json(self, 401, {"error": "invalid_client"})
+                return
+            if client_id != OAUTH_CLIENT_ID and client_secret and not verify_client_secret(client_id, client_secret):
                 send_json(self, 401, {"error": "invalid_client"})
                 return
 
