@@ -43,14 +43,31 @@ This MCP server provides 4 tools for accessing Scopus data:
    vercel
    ```
 
-3. Set environment variable in Vercel dashboard:
+3. Set environment variables in Vercel dashboard:
    - `SCOPUS_API_KEY`: Your Scopus API key
+   - `OAUTH_CLIENT_ID`: Your Claude connector OAuth client ID
+   - `OAUTH_CLIENT_SECRET`: Your Claude connector OAuth client secret
+   - `OAUTH_STATE_SECRET`: A long random secret for signing OAuth codes and tokens
 
 ### Environment Variables
 
 - **SCOPUS_API_KEY** (required): Your Scopus API key from Elsevier Developer Portal
+- **OAUTH_CLIENT_ID** (required for static Claude advanced-settings credentials): OAuth client ID for Claude custom connectors.
+- **OAUTH_CLIENT_SECRET** (required for static Claude advanced-settings credentials): OAuth client secret for Claude custom connectors. Store this only as a private deployment secret; do not commit real values to this repository.
+- **OAUTH_STATE_SECRET** (recommended): Long random secret for stateless OAuth code and token signing. Defaults to `OAUTH_CLIENT_SECRET` when omitted.
 
 ## Usage
+
+### With Claude Web Custom Connector
+
+Configure in Claude Web:
+- Navigate to **Customize > Connectors**.
+- Click **+** and choose **Add custom connector**.
+- **Remote MCP server URL**: `https://your-deployment.vercel.app/mcp`
+- Open **Advanced settings** and enter the OAuth client ID and client secret that you configured as private Vercel environment variables.
+- Click **Add**, then **Connect** and approve the Scopus MCP authorization page.
+
+The server exposes OAuth discovery at `/.well-known/oauth-authorization-server` and `/.well-known/oauth-protected-resource`, plus `/oauth/authorize`, `/oauth/token`, and `/oauth/register` for Claude's remote MCP OAuth flow. MCP requests to `/mcp` require a Bearer token issued by this OAuth flow.
 
 ### With OpenAI Agent Builder
 
@@ -58,7 +75,7 @@ Configure in OpenAI Agent Builder:
 - **URL**: `https://your-deployment.vercel.app/mcp`
 - **Label**: `Scopus`
 - **Description**: `Search academic publications and authors via Scopus API`
-- **Authentication**: `None`
+- **Authentication**: OAuth Bearer token
 
 ### Direct API Testing
 
@@ -66,11 +83,13 @@ Configure in OpenAI Agent Builder:
 # List available tools
 curl -X POST https://your-deployment.vercel.app/mcp \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_OAUTH_ACCESS_TOKEN" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 
 # Search for publications
 curl -X POST https://your-deployment.vercel.app/mcp \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_OAUTH_ACCESS_TOKEN" \
   -d '{
     "jsonrpc":"2.0",
     "id":2,
@@ -87,6 +106,7 @@ curl -X POST https://your-deployment.vercel.app/mcp \
 # Search for authors
 curl -X POST https://your-deployment.vercel.app/mcp \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_OAUTH_ACCESS_TOKEN" \
   -d '{
     "jsonrpc":"2.0",
     "id":3,
