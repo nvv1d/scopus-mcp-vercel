@@ -47,12 +47,14 @@ This MCP server provides 4 tools for accessing Scopus data:
    - `SCOPUS_API_KEY`: Your Scopus API key
    - `OAUTH_CLIENT_ID`: Your Claude connector OAuth client ID
    - `OAUTH_CLIENT_SECRET`: Your Claude connector OAuth client secret
+   - `OAUTH_STATE_SECRET`: A long random secret for signing OAuth codes and tokens
 
 ### Environment Variables
 
 - **SCOPUS_API_KEY** (required): Your Scopus API key from Elsevier Developer Portal
 - **OAUTH_CLIENT_ID** (required for static Claude advanced-settings credentials): OAuth client ID for Claude custom connectors.
 - **OAUTH_CLIENT_SECRET** (required for static Claude advanced-settings credentials): OAuth client secret for Claude custom connectors. Store this only as a private deployment secret; do not commit real values to this repository.
+- **OAUTH_STATE_SECRET** (recommended): Long random secret for stateless OAuth code and token signing. Defaults to `OAUTH_CLIENT_SECRET` when omitted.
 
 ## Usage
 

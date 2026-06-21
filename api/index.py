@@ -5,6 +5,7 @@ Provides access to Scopus API via Model Context Protocol (MCP)
 
 import base64
 import hashlib
+import hmac
 import html
 import json
 import os
@@ -19,11 +20,9 @@ from typing import Dict, Any
 SCOPUS_API_KEY = os.environ.get("SCOPUS_API_KEY", "")
 OAUTH_CLIENT_ID = os.environ.get("OAUTH_CLIENT_ID", "scopus-mcp")
 OAUTH_CLIENT_SECRET = os.environ.get("OAUTH_CLIENT_SECRET", "")
+OAUTH_STATE_SECRET = os.environ.get("OAUTH_STATE_SECRET", OAUTH_CLIENT_SECRET)
 OAUTH_SCOPE = "scopus.read"
 TOKEN_TTL_SECONDS = 60 * 60 * 24
-AUTH_CODES: Dict[str, Dict[str, Any]] = {}
-ACCESS_TOKENS: Dict[str, Dict[str, Any]] = {}
-REFRESH_TOKENS: Dict[str, Dict[str, Any]] = {}
 
 # MCP Tool Definitions
 TOOLS = [
@@ -162,16 +161,51 @@ def verify_pkce(code_verifier: str, code_challenge: str) -> bool:
     computed = base64.urlsafe_b64encode(digest).decode().rstrip("=")
     return secrets.compare_digest(computed, code_challenge)
 
+def b64url_encode(data: bytes) -> str:
+    """Encode bytes using unpadded base64url."""
+    return base64.urlsafe_b64encode(data).decode().rstrip("=")
+
+def b64url_decode(data: str) -> bytes:
+    """Decode unpadded base64url data."""
+    padding = "=" * (-len(data) % 4)
+    return base64.urlsafe_b64decode(data + padding)
+
+def get_signing_secret() -> bytes:
+    """Return the durable secret used for stateless OAuth codes and tokens."""
+    if not OAUTH_STATE_SECRET:
+        raise ValueError("OAUTH_STATE_SECRET or OAUTH_CLIENT_SECRET must be configured")
+    return OAUTH_STATE_SECRET.encode()
+
+def sign_payload(payload: Dict[str, Any]) -> str:
+    """Create a stateless signed token so OAuth state survives Vercel instances."""
+    encoded_payload = b64url_encode(json.dumps(payload, separators=(",", ":")).encode())
+    signature = hmac.new(get_signing_secret(), encoded_payload.encode(), hashlib.sha256).digest()
+    return f"{encoded_payload}.{b64url_encode(signature)}"
+
+def verify_signed_payload(token: str, expected_type: str) -> Dict[str, Any]:
+    """Verify a signed token and return its payload."""
+    encoded_payload, encoded_signature = token.split(".", 1)
+    expected_signature = b64url_encode(
+        hmac.new(get_signing_secret(), encoded_payload.encode(), hashlib.sha256).digest()
+    )
+    if not secrets.compare_digest(encoded_signature, expected_signature):
+        raise ValueError("invalid signature")
+    payload = json.loads(b64url_decode(encoded_payload).decode())
+    if payload.get("typ") != expected_type or payload.get("exp", 0) < time.time():
+        raise ValueError("expired or invalid token")
+    return payload
+
 def is_authorized(headers) -> bool:
     """Check the Bearer access token on protected MCP requests."""
     auth_header = headers.get("Authorization", "")
     if not auth_header.startswith("Bearer "):
         return False
     token = auth_header.split(" ", 1)[1].strip()
-    token_data = ACCESS_TOKENS.get(token)
-    if not token_data:
+    try:
+        verify_signed_payload(token, "access")
+        return True
+    except Exception:
         return False
-    return token_data.get("expires_at", 0) > time.time()
 
 def make_scopus_request(endpoint: str, params: Dict[str, str]) -> Dict[str, Any]:
     """Make a request to Scopus API"""
@@ -560,14 +594,18 @@ class handler(BaseHTTPRequestHandler):
                 send_json(self, 400, {"error": "invalid_request"})
                 return
 
-            code = secrets.token_urlsafe(32)
-            AUTH_CODES[code] = {
-                "client_id": client_id,
-                "redirect_uri": redirect_uri,
-                "code_challenge": code_challenge,
-                "scope": scope,
-                "expires_at": time.time() + 300,
-            }
+            try:
+                code = sign_payload({
+                    "typ": "code",
+                    "client_id": client_id,
+                    "redirect_uri": redirect_uri,
+                    "code_challenge": code_challenge,
+                    "scope": scope,
+                    "exp": time.time() + 300,
+                })
+            except ValueError as e:
+                send_json(self, 500, {"error": "server_error", "error_description": str(e)})
+                return
             separator = "&" if "?" in redirect_uri else "?"
             location = f"{redirect_uri}{separator}code={urllib.parse.quote(code)}"
             if state:
@@ -600,26 +638,31 @@ class handler(BaseHTTPRequestHandler):
                 code = form.get("code", [""])[0]
                 code_verifier = form.get("code_verifier", [""])[0]
                 redirect_uri = form.get("redirect_uri", [""])[0]
-                code_data = AUTH_CODES.pop(code, None)
+                try:
+                    code_data = verify_signed_payload(code, "code")
+                except Exception:
+                    send_json(self, 400, {"error": "invalid_grant"})
+                    return
 
-                if not code_data or code_data["expires_at"] < time.time() or code_data["redirect_uri"] != redirect_uri:
+                if code_data["redirect_uri"] != redirect_uri:
                     send_json(self, 400, {"error": "invalid_grant"})
                     return
                 if not verify_pkce(code_verifier, code_data["code_challenge"]):
                     send_json(self, 400, {"error": "invalid_grant"})
                     return
 
-                access_token = secrets.token_urlsafe(32)
-                refresh_token = secrets.token_urlsafe(32)
-                ACCESS_TOKENS[access_token] = {
+                access_token = sign_payload({
+                    "typ": "access",
                     "client_id": code_data["client_id"],
                     "scope": code_data["scope"],
-                    "expires_at": time.time() + TOKEN_TTL_SECONDS,
-                }
-                REFRESH_TOKENS[refresh_token] = {
+                    "exp": time.time() + TOKEN_TTL_SECONDS,
+                })
+                refresh_token = sign_payload({
+                    "typ": "refresh",
                     "client_id": code_data["client_id"],
                     "scope": code_data["scope"],
-                }
+                    "exp": time.time() + (TOKEN_TTL_SECONDS * 30),
+                })
                 send_json(self, 200, {
                     "access_token": access_token,
                     "refresh_token": refresh_token,
@@ -631,17 +674,18 @@ class handler(BaseHTTPRequestHandler):
 
             if grant_type == "refresh_token":
                 refresh_token = form.get("refresh_token", [""])[0]
-                refresh_data = REFRESH_TOKENS.get(refresh_token)
-                if not refresh_data:
+                try:
+                    refresh_data = verify_signed_payload(refresh_token, "refresh")
+                except Exception:
                     send_json(self, 400, {"error": "invalid_grant"})
                     return
 
-                access_token = secrets.token_urlsafe(32)
-                ACCESS_TOKENS[access_token] = {
+                access_token = sign_payload({
+                    "typ": "access",
                     "client_id": refresh_data["client_id"],
                     "scope": refresh_data["scope"],
-                    "expires_at": time.time() + TOKEN_TTL_SECONDS,
-                }
+                    "exp": time.time() + TOKEN_TTL_SECONDS,
+                })
                 send_json(self, 200, {
                     "access_token": access_token,
                     "token_type": "Bearer",
@@ -653,7 +697,11 @@ class handler(BaseHTTPRequestHandler):
             send_json(self, 400, {"error": "unsupported_grant_type"})
             return
 
-        if path == "/mcp" and not is_authorized(self.headers):
+        if path != "/mcp":
+            send_json(self, 404, {"error": "not_found"})
+            return
+
+        if not is_authorized(self.headers):
             issuer = get_issuer(self)
             self.send_response(401)
             self.send_header('Content-Type', 'application/json')
