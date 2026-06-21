@@ -8,15 +8,7 @@
   ],
   "routes": [
     {
-      "src": "/",
-      "dest": "api/index.py"
-    },
-    {
-      "src": "/mcp",
-      "dest": "api/index.py"
-    },
-    {
-      "src": "/api/(.*)",
+      "src": "/(.*)",
       "dest": "api/index.py"
     }
   ]

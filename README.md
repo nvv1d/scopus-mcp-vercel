@@ -49,8 +49,23 @@ This MCP server provides 4 tools for accessing Scopus data:
 ### Environment Variables
 
 - **SCOPUS_API_KEY** (required): Your Scopus API key from Elsevier Developer Portal
+- **OAUTH_CLIENT_ID** (optional): OAuth client ID for Claude custom connectors. Defaults to `Navid`.
+- **OAUTH_CLIENT_SECRET** (optional): OAuth client secret for Claude custom connectors. Defaults to the provided secret, but production deployments should set this explicitly in Vercel.
 
 ## Usage
+
+### With Claude Web Custom Connector
+
+Configure in Claude Web:
+- Navigate to **Customize > Connectors**.
+- Click **+** and choose **Add custom connector**.
+- **Remote MCP server URL**: `https://your-deployment.vercel.app/mcp`
+- Open **Advanced settings** and enter:
+  - **OAuth Client ID**: `Navid`
+  - **OAuth Client Secret**: `d3b2f1a8c9e4f5a6b7c8d9e0f1a2b3c4`
+- Click **Add**, then **Connect** and approve the Scopus MCP authorization page.
+
+The server exposes OAuth discovery at `/.well-known/oauth-authorization-server` and `/.well-known/oauth-protected-resource`, plus `/oauth/authorize`, `/oauth/token`, and `/oauth/register` for Claude's remote MCP OAuth flow. MCP requests to `/mcp` require a Bearer token issued by this OAuth flow.
 
 ### With OpenAI Agent Builder
 
@@ -58,7 +73,7 @@ Configure in OpenAI Agent Builder:
 - **URL**: `https://your-deployment.vercel.app/mcp`
 - **Label**: `Scopus`
 - **Description**: `Search academic publications and authors via Scopus API`
-- **Authentication**: `None`
+- **Authentication**: OAuth Bearer token
 
 ### Direct API Testing
 
@@ -66,11 +81,13 @@ Configure in OpenAI Agent Builder:
 # List available tools
 curl -X POST https://your-deployment.vercel.app/mcp \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_OAUTH_ACCESS_TOKEN" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 
 # Search for publications
 curl -X POST https://your-deployment.vercel.app/mcp \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_OAUTH_ACCESS_TOKEN" \
   -d '{
     "jsonrpc":"2.0",
     "id":2,
@@ -87,6 +104,7 @@ curl -X POST https://your-deployment.vercel.app/mcp \
 # Search for authors
 curl -X POST https://your-deployment.vercel.app/mcp \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_OAUTH_ACCESS_TOKEN" \
   -d '{
     "jsonrpc":"2.0",
     "id":3,
